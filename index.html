@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Focus Quest</title>
+  <meta name="description" content="Pick up to 3 quests a day, conquer them one pomodoro at a time.">
+  <meta name="theme-color" content="#140f2e">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-tomato" viewBox="0 0 32 32">
+      <path style="fill:var(--tm-body,#ff5d73)" d="M16 7.5c-7.2 0-12.5 4.6-12.5 10.7C3.5 24.6 9 29 16 29s12.5-4.4 12.5-10.8C28.5 12.1 23.2 7.5 16 7.5z"/>
+      <path style="stroke:var(--tm-shine,rgba(255,255,255,.55))" d="M8.6 14.2c1.2-2 3.2-3.2 5.3-3.6" fill="none" stroke-width="2" stroke-linecap="round"/>
+      <path style="fill:var(--tm-leaf,#22c55e)" d="M16 9.6c-1.5-1.3-4-1.8-6-1.2 1.4-1.6 3.6-2.1 5.4-1.4L15 3.6h2l-.4 3.4c1.8-.7 4-.2 5.4 1.4-2-.6-4.5-.1-6 1.2z"/>
+    </symbol>
+  </svg>
+
+  <header class="topbar">
+    <div class="brand">
+      <svg class="brand-icon"><use href="#i-tomato"/></svg>
+      <span>Focus<b>Quest</b></span>
+    </div>
+    <div class="level" id="level"></div>
+    <div class="streak" id="streak"></div>
+    <span class="sync-chip" id="sync" hidden title="The local server is not running, so changes are kept in this browser only. Start the app with ./start.sh (or the dock icon) to save them to disk.">💾 offline</span>
+    <button class="icon-btn" id="btn-settings" title="Settings ( , )" aria-label="Settings">⚙️</button>
+  </header>
+
+  <main class="grid">
+    <section class="card quests" aria-labelledby="quests-h">
+      <div class="card-head">
+        <div>
+          <h2 id="quests-h">Today's Quests</h2>
+          <div class="sub" id="today-label"></div>
+        </div>
+        <div class="slots" id="slots"></div>
+      </div>
+      <div id="carry"></div>
+      <ul class="quest-list" id="quest-list"></ul>
+      <form class="add-form" id="add-form" autocomplete="off">
+        <input id="add-title" maxlength="120" placeholder="What will you conquer today?  (A)" aria-label="New quest">
+        <div class="add-row">
+          <div class="estimate-picker" id="add-estimate" role="group" aria-label="Estimated pomodoros"></div>
+          <span class="estimate-label" id="add-estimate-label"></span>
+          <button class="btn primary" type="submit">Add quest</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="card today" aria-labelledby="today-h">
+      <div class="card-head"><h2 id="today-h">Today's Progress</h2></div>
+      <div class="today-body" id="today-body"></div>
+    </section>
+
+    <section class="card parking" aria-labelledby="park-h">
+      <div class="card-head">
+        <div>
+          <h2 id="park-h">🅿️ Thought Parking Lot</h2>
+          <div class="sub">Park stray thoughts here and get back to your quest.</div>
+        </div>
+        <span class="count-chip" id="park-count"></span>
+      </div>
+      <form id="park-form" autocomplete="off">
+        <input id="park-input" maxlength="200" placeholder="Distracting thought? Park it  (N)" aria-label="Park a thought">
+      </form>
+      <ul class="park-list" id="park-list"></ul>
+    </section>
+
+    <section class="card week" aria-labelledby="week-h">
+      <div class="card-head">
+        <div>
+          <h2 id="week-h">This Week</h2>
+          <div class="sub">Last 7 days. Older task details are cleared automatically.</div>
+        </div>
+      </div>
+      <div class="week-stats" id="week-stats"></div>
+      <div class="week-chart" id="week-chart"></div>
+      <div class="week-list" id="week-list"></div>
+    </section>
+
+    <section class="card badges" aria-labelledby="badges-h">
+      <div class="card-head">
+        <h2 id="badges-h">Badges</h2>
+        <span class="count-chip" id="badge-count"></span>
+      </div>
+      <div class="badge-grid" id="badge-grid"></div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span><kbd>Space</kbd> start / pause</span>
+    <span><kbd>F</kbd> focus view</span>
+    <span><kbd>N</kbd> park a thought</span>
+    <span><kbd>A</kbd> add quest</span>
+    <span><kbd>,</kbd> settings</span>
+  </footer>
+
+  <div class="pill" id="pill" role="timer" aria-live="off"></div>
+  <div class="focus" id="focus" hidden></div>
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+  <div id="modal-root"></div>
+  <input type="file" id="import-file" accept="application/json,.json" hidden>
+  <canvas id="confetti" aria-hidden="true"></canvas>
+
+  <script src="js/dates.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/game.js"></script>
+  <script src="js/tasks.js"></script>
+  <script src="js/timer.js"></script>
+  <script src="js/fx.js"></script>
+  <script src="js/history.js"></script>
+  <script src="js/timer-view.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,3 @@
+.server*.pid
+.venv/
+__pycache__/
