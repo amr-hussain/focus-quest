@@ -34,6 +34,11 @@
     return out;
   }
 
+  // The first day of the week `key` is in. first: 0 = Sunday, 1 = Monday, 6 = Saturday.
+  function weekStart(key, first) {
+    return addDays(key, -((parseKey(key).getDay() - first + 7) % 7));
+  }
+
   function weekdayShort(key) {
     return parseKey(key).toLocaleDateString(undefined, { weekday: 'short' });
   }
@@ -49,6 +54,7 @@
     addDays: addDays,
     diffDays: diffDays,
     lastDays: lastDays,
+    weekStart: weekStart,
     weekdayShort: weekdayShort,
     prettyDate: prettyDate
   };

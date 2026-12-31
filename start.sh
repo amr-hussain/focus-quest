@@ -11,6 +11,9 @@ DIR="$PWD"
 
 PORT="${FQ_PORT:-8080}"
 URL="http://127.0.0.1:${PORT}/"
+# The version makes the browser fetch a new release instead of a cached old one.
+# Change it here and in index.html together.
+APP_URL="${URL}?v=2"
 PIDFILE=".server.pid"
 [[ "$PORT" != 8080 ]] && PIDFILE=".server-${PORT}.pid"
 VENV=".venv"
@@ -76,11 +79,11 @@ start_server() {
 
 open_app() {
   if command -v google-chrome >/dev/null; then
-    google-chrome --profile-directory="$(chrome_profile)" --app="$URL" >/dev/null 2>&1 &
+    google-chrome --profile-directory="$(chrome_profile)" --app="$APP_URL" >/dev/null 2>&1 &
   elif command -v chromium >/dev/null; then
-    chromium --app="$URL" >/dev/null 2>&1 &
+    chromium --app="$APP_URL" >/dev/null 2>&1 &
   else
-    xdg-open "$URL" >/dev/null 2>&1 &
+    xdg-open "$APP_URL" >/dev/null 2>&1 &
   fi
 }
 

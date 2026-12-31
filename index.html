@@ -9,7 +9,7 @@
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/styles.css?v=2">
 </head>
 <body>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -25,13 +25,19 @@
       <svg class="brand-icon"><use href="#i-tomato"/></svg>
       <span>Focus<b>Quest</b></span>
     </div>
+    <nav class="nav" id="nav" aria-label="Views">
+      <button data-view="today" aria-pressed="true" title="Today (1)">🍅 Today</button>
+      <button data-view="bosses" aria-pressed="false" title="Projects (2)">🐉 Bosses</button>
+      <button data-view="insights" aria-pressed="false" title="Insights (3)">📊 Insights</button>
+    </nav>
     <div class="level" id="level"></div>
     <div class="streak" id="streak"></div>
     <span class="sync-chip" id="sync" hidden title="The local server is not running, so changes are kept in this browser only. Start the app with ./start.sh (or the dock icon) to save them to disk.">💾 offline</span>
+    <button class="icon-btn" id="btn-urge" title="Ride the wave: 10 minutes until a craving passes ( U )" aria-label="Ride the wave">🌊</button>
     <button class="icon-btn" id="btn-settings" title="Settings ( , )" aria-label="Settings">⚙️</button>
   </header>
 
-  <main class="grid">
+  <main class="grid" id="view-today">
     <section class="card quests" aria-labelledby="quests-h">
       <div class="card-head">
         <div>
@@ -47,7 +53,9 @@
         <div class="add-row">
           <div class="estimate-picker" id="add-estimate" role="group" aria-label="Estimated pomodoros"></div>
           <span class="estimate-label" id="add-estimate-label"></span>
+          <select id="add-project" aria-label="Project" hidden></select>
           <button class="btn primary" type="submit">Add quest</button>
+          <button class="btn" type="submit" id="add-later" title="Keep it for another day">🕓 Later</button>
         </div>
       </form>
     </section>
@@ -71,11 +79,23 @@
       <ul class="park-list" id="park-list"></ul>
     </section>
 
+    <section class="card later" aria-labelledby="later-h">
+      <div class="card-head">
+        <div>
+          <h2 id="later-h">🕓 Later</h2>
+          <div class="sub">Quests for another day, and ones that repeat.</div>
+        </div>
+        <span class="count-chip" id="later-count"></span>
+      </div>
+      <button class="btn small" id="btn-repeat">🔁 New repeating quest</button>
+      <ul class="park-list" id="later-list"></ul>
+    </section>
+
     <section class="card week" aria-labelledby="week-h">
       <div class="card-head">
         <div>
           <h2 id="week-h">This Week</h2>
-          <div class="sub">Last 7 days. Older task details are cleared automatically.</div>
+          <div class="sub">Last 7 days. Everything older is under Insights.</div>
         </div>
       </div>
       <div class="week-stats" id="week-stats"></div>
@@ -92,29 +112,94 @@
     </section>
   </main>
 
+  <main class="page" id="view-bosses" hidden>
+    <section class="card" aria-labelledby="boss-h">
+      <div class="card-head">
+        <div>
+          <h2 id="boss-h">🐉 Project bosses</h2>
+          <div class="sub">A boss has as much health as the 🍅 you think the project needs. Every 🍅 on its quests is a hit.</div>
+        </div>
+      </div>
+      <ul class="quest-list" id="boss-list"></ul>
+      <form class="add-row boss-form" id="boss-form" autocomplete="off">
+        <input id="boss-name" maxlength="60" placeholder="New project, like “Write my thesis”" aria-label="Project name">
+        <label>needs <input id="boss-hp" type="number" min="3" max="500" value="20" aria-label="Pomodoros it needs"> 🍅</label>
+        <button class="btn primary" type="submit">Summon</button>
+      </form>
+    </section>
+    <section class="card" id="trophies" aria-labelledby="trophy-h" hidden>
+      <div class="card-head"><h2 id="trophy-h">🏆 Trophies</h2></div>
+      <div class="badge-grid" id="trophy-list"></div>
+    </section>
+  </main>
+
+  <main class="page" id="view-insights" hidden>
+    <div class="page-head">
+      <div><h2>📊 Insights</h2><div class="sub" id="in-since"></div></div>
+      <button class="btn cool" id="btn-review">📝 Weekly review</button>
+    </div>
+    <div class="in-tiles" id="in-tiles"></div>
+    <section class="card chart" aria-labelledby="in-heat-h">
+      <h2 id="in-heat-h">Your year</h2>
+      <div class="scroll-x" id="in-heat"></div>
+    </section>
+    <div class="two">
+      <section class="card chart" aria-labelledby="in-hours-h">
+        <h2 id="in-hours-h">Best hours</h2>
+        <div class="sub" id="in-hours-sub"></div>
+        <div id="in-hours"></div>
+      </section>
+      <section class="card chart" aria-labelledby="in-est-h">
+        <h2 id="in-est-h">Estimates</h2>
+        <div class="sub" id="in-est-sub"></div>
+        <div id="in-est"></div>
+      </section>
+    </div>
+    <section class="card" aria-labelledby="in-proj-h">
+      <h2 id="in-proj-h">Time per project</h2>
+      <div class="pbars" id="in-projects"></div>
+    </section>
+    <section class="card" aria-labelledby="in-hist-h">
+      <h2 id="in-hist-h">History</h2>
+      <input id="in-search" placeholder="Search quests, projects and notes" aria-label="Search history">
+      <div class="week-list" id="in-list"></div>
+    </section>
+  </main>
+
   <footer class="footer">
     <span><kbd>Space</kbd> start / pause</span>
     <span><kbd>F</kbd> focus view</span>
     <span><kbd>N</kbd> park a thought</span>
     <span><kbd>A</kbd> add quest</span>
+    <span><kbd>U</kbd> ride the wave</span>
+    <span><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> views</span>
     <span><kbd>,</kbd> settings</span>
   </footer>
 
   <div class="pill" id="pill" role="timer" aria-live="off"></div>
   <div class="focus" id="focus" hidden></div>
+  <div class="urge" id="urge" role="dialog" aria-label="Ride the wave" hidden></div>
+  <form class="note-bar" id="note-bar" autocomplete="off" hidden>
+    <label id="note-label" for="note-input"></label>
+    <div><input id="note-input" maxlength="200" placeholder="One line. Enter saves, Esc skips."><button class="btn small primary">Save</button><button class="btn small ghost" type="button" id="note-skip">Skip</button></div>
+  </form>
   <div class="toasts" id="toasts" aria-live="polite"></div>
   <div id="modal-root"></div>
   <input type="file" id="import-file" accept="application/json,.json" hidden>
   <canvas id="confetti" aria-hidden="true"></canvas>
 
-  <script src="js/dates.js"></script>
-  <script src="js/store.js"></script>
-  <script src="js/game.js"></script>
-  <script src="js/tasks.js"></script>
-  <script src="js/timer.js"></script>
-  <script src="js/fx.js"></script>
-  <script src="js/history.js"></script>
-  <script src="js/timer-view.js"></script>
-  <script src="js/app.js"></script>
+  <script src="js/dates.js?v=2"></script>
+  <script src="js/store.js?v=2"></script>
+  <script src="js/game.js?v=2"></script>
+  <script src="js/tasks.js?v=2"></script>
+  <script src="js/timer.js?v=2"></script>
+  <script src="js/projects.js?v=2"></script>
+  <script src="js/review.js?v=2"></script>
+  <script src="js/fx.js?v=2"></script>
+  <script src="js/insights.js?v=2"></script>
+  <script src="js/urge.js?v=2"></script>
+  <script src="js/history.js?v=2"></script>
+  <script src="js/timer-view.js?v=2"></script>
+  <script src="js/app.js?v=2"></script>
 </body>
 </html>

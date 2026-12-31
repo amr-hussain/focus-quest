@@ -5,12 +5,14 @@ survives clearing the browser. Run through start.sh (binds to 127.0.0.1 only).
 
 Data lives in $FQ_DATA_DIR, default ~/.local/share/focus-quest:
     state.json              the current state (written atomically)
+    history.json            every day ever recorded, with its quests and notes
     backups/YYYY-MM-DD.json one copy per day, last 14 kept
 """
 import json
 import os
+import re
 import shutil
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
@@ -21,6 +23,14 @@ ROOT = Path(__file__).resolve().parent.parent
 KEEP_BACKUPS = 14
 
 app = FastAPI(title="Focus Quest", docs_url=None, redoc_url=None, openapi_url=None)
+
+
+@app.middleware("http")
+async def always_check_for_updates(request: Request, call_next):
+    """Without this, browsers may keep showing an old version of the app for days."""
+    response = await call_next(request)
+    response.headers.setdefault("Cache-Control", "no-cache")
+    return response
 
 
 def data_dir() -> Path:
@@ -46,6 +56,71 @@ def backup_daily(d: Path, state_file: Path) -> None:
         shutil.copyfile(state_file, today)
     for old in sorted(backups.glob("*.json"))[:-KEEP_BACKUPS]:
         old.unlink()
+
+
+# ---- History: the app only keeps recent days itself, everything older lives here ----
+
+def is_day(key, day) -> bool:
+    return bool(re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(key))) and isinstance(day, dict) \
+        and isinstance(day.get("tasks"), list) and isinstance(day.get("pomodoros"), list)
+
+
+def merge_days(history: dict, days) -> bool:
+    """Add days to the history. Pomodoros are never removed in the app, so a copy
+    with fewer of them is an old one and must not replace what we have."""
+    changed = False
+    for key, day in (days if isinstance(days, dict) else {}).items():
+        if not is_day(key, day):
+            continue
+        old = history.get(key)
+        if old != day and (old is None or len(day["pomodoros"]) >= len(old["pomodoros"])):
+            history[key] = day
+            changed = True
+    return changed
+
+
+def write_history(d: Path, history: dict) -> None:
+    write_atomic(d / "history.json", json.dumps({"version": 1, "days": history}, ensure_ascii=False))
+
+
+def load_history(d: Path) -> dict:
+    f = d / "history.json"
+    if f.exists():
+        try:
+            return json.loads(f.read_text(encoding="utf-8"))["days"]
+        except (ValueError, KeyError, TypeError):
+            f.rename(d / f"history-damaged-{datetime.now():%Y%m%d-%H%M%S}.json")
+    # First run: collect whatever the daily backups still remember.
+    history: dict = {}
+    for source in [*sorted((d / "backups").glob("*.json")), d / "state.json"]:
+        try:
+            merge_days(history, json.loads(source.read_text(encoding="utf-8")).get("days"))
+        except (OSError, ValueError, AttributeError):
+            continue
+    write_history(d, history)
+    return history
+
+
+@app.get("/api/history")
+async def get_history():
+    return {"days": load_history(data_dir())}
+
+
+@app.delete("/api/history")
+async def clear_history():
+    """Used by "Reset everything". The old file is set aside, not destroyed."""
+    d = data_dir()
+    load_history(d)
+    (d / "history.json").rename(d / f"history-before-reset-{datetime.now():%Y%m%d-%H%M%S-%f}.json")
+    write_history(d, {})
+    return {"ok": True}
+
+
+def saved_version(state_file: Path):
+    try:
+        return json.loads(state_file.read_text(encoding="utf-8")).get("version", 0)
+    except (OSError, ValueError, AttributeError):
+        return 0
 
 
 @app.get("/api/health")
@@ -76,6 +151,11 @@ async def put_state(request: Request):
         raise HTTPException(422, "Not a Focus Quest state")
     d = data_dir()
     f = d / "state.json"
+    if version < saved_version(f):
+        raise HTTPException(409, "This window runs an older version of Focus Quest. Close it and open the app again.")
+    history = load_history(d)
+    if merge_days(history, body.get("days")):
+        write_history(d, history)
     write_atomic(f, json.dumps(body, ensure_ascii=False))
     backup_daily(d, f)
     return {"ok": True}

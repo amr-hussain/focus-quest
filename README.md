@@ -38,7 +38,24 @@ the 🍅 icon in the dock: it starts the server if needed and opens the app.
 | Levels | Sprout → Apprentice → Focused → Deep Worker → Flow Master → Legend |
 | 🔥 Streak | Days in a row with at least one 🍅 |
 | 🧊 Freeze | Earned every 7 streak days (max 2). Saves your streak on a missed day |
-| Badges | 18 to unlock: Early Bird, Flow State, Spot On, Perfect Week… |
+| 🐉 Bosses | Beat a project: +25 XP plus 5 per 🍅 of its health, and a trophy |
+| 🌊 Waves | +20 XP for riding out a craving, up to 3 a day |
+| Badges | 23 to unlock: Early Bird, Flow State, Spot On, Perfect Week… |
+
+## New in version 2
+
+- **Bosses (`2`)**: turn a project into a boss with as much health as the 🍅 you
+  think it needs. Pick it on a quest and every 🍅 is a hit.
+- **Later**: keep quests for another day, or let them repeat on chosen weekdays.
+  Repeating quests never go over your open-quest limit.
+- **Session notes**: one line after a 🍅. `Enter` saves, `Esc` skips. Can be
+  turned off in Settings.
+- **Insights (`3`)**: your year, best hours, time per project, estimates, and a
+  searchable history.
+- **Weekly review**: a Markdown summary to copy or download. It never includes
+  parked thoughts, streaks or waves.
+- **Ride the wave (`U`)**: ten minutes with your breath until a craving passes.
+  It never affects your streak.
 
 ## Shortcuts
 
@@ -48,6 +65,8 @@ the 🍅 icon in the dock: it starts the server if needed and opens the app.
 | `F` | Toggle full-screen and mini timer |
 | `N` | Park a thought |
 | `A` | Add a quest |
+| `U` | Ride the wave |
+| `1` `2` `3` | Today, Bosses, Insights |
 | `,` | Settings |
 | `Esc` | Close dialog or minimize timer |
 
@@ -58,8 +77,23 @@ the 🍅 icon in the dock: it starts the server if needed and opens the app.
 - The browser keeps a copy too. If the server isn't running, a **💾 offline**
   chip appears and changes are kept in the browser, then written to disk as
   soon as the server is back.
-- Task details are kept for **7 days**. Only a per-day 🍅 count is kept longer,
-  because streaks and badges need it.
+- Every day is kept for good in `history.json` next to it. The first start of
+  version 2 fills it from the daily backups. `state.json` itself only holds the
+  last 7 days, and drops older ones only once the server has them.
+- A window still running an older version can't overwrite newer data; the server
+  refuses it.
+
+### Going back to version 1
+
+```bash
+./start.sh stop
+git checkout v1.0
+./start.sh
+```
+
+Version 1 opens version 2's data: XP, streak, badges and daily counts stay.
+It doesn't know about projects, Later or notes, so copy
+`~/.local/share/focus-quest` somewhere first if you want to keep those.
 - **Settings → Export backup** still exists, but is optional now.
 
 ## Development

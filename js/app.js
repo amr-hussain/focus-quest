@@ -9,6 +9,10 @@
   var today;
   var addEstimate = 2;
   var freshTask = null; // quest whose newest 🍅 should pop on next render
+  var view = 'today';   // 'today' | 'bosses' | 'insights'
+  var archive = {};     // every recorded day, from the server
+  var noteFor = null;   // end time of the 🍅 the note bar asks about
+  var NOTE_WITHIN = 10 * 60000;
 
   function tomato(cls) { return '<svg class="tm ' + (cls || '') + '"><use href="#i-tomato"/></svg>'; }
 
@@ -41,7 +45,10 @@
       todayTasks: day.tasks,
       dailyTotals: state.dailyTotals,
       today: today,
-      parkedTotal: state.profile.parkedTotal || 0
+      parkedTotal: state.profile.parkedTotal || 0,
+      bosses: state.profile.bossesBeaten || 0,
+      notes: state.profile.notesTotal || 0,
+      waves: state.profile.urgesRidden || 0
     }, extra || {});
     FQ.game.evaluateBadges(state.profile, ctx).forEach(FQ.fx.badge);
   }
@@ -81,8 +88,120 @@
       FQ.fx.toast('🍅 <b>+' + xp + ' XP</b> · ' + (goal - r.count) + ' more to your daily goal.', 'good');
     }
 
+    bossResult(FQ.projects.hit(state, r.task), true);
+    askNote(rec, r.task);
+
     FQ.fx.notify('🍅 Pomodoro done! +' + xp + ' XP', (r.task ? r.task.title + ' · ' : '') + (state.settings.autoBreak ? 'Break time.' : 'Start your break.'));
     checkBadges({ hour: new Date(rec.endedAt).getHours(), combo: rec.combo });
+  }
+
+  // ==========================================================================
+  // Project bosses
+  // ==========================================================================
+  function bossResult(res, tell) {
+    if (!res) return;
+    var p = res.project;
+    if (!res.beaten) {
+      if (tell && !p.defeatedAt) FQ.fx.toast('⚔️ Hit! <b>' + p.face + ' ' + esc(p.name) + '</b> has ' + FQ.projects.health(p) + ' HP left.', 'good');
+      return;
+    }
+    var xp = FQ.game.bossXp(p.hp);
+    state.profile.bossesBeaten = (state.profile.bossesBeaten || 0) + 1;
+    award(xp, 'Boss defeated!');
+    FQ.fx.sound('level');
+    FQ.fx.confetti('huge');
+    FQ.fx.modal({
+      icon: '🏆',
+      title: p.name + ' defeated!',
+      body: p.face + ' took <b>' + p.hits + ' 🍅</b> to beat. You earned <b>+' + xp + ' XP</b> and a trophy.',
+      actions: [{ label: 'On to the next one ⚔️', value: true, kind: 'primary' }]
+    });
+    checkBadges();
+  }
+
+  function createBoss(e) {
+    e.preventDefault();
+    var r = FQ.projects.create(state, { name: $('boss-name').value, hp: $('boss-hp').value });
+    if (!r.ok) return FQ.fx.toast(r.error, 'warn');
+    $('boss-name').value = '';
+    FQ.fx.sound('pop');
+    FQ.fx.toast(r.project.face + ' <b>' + esc(r.project.name) + '</b> appears! Pick it on a quest to start hitting.', 'fire');
+    commit();
+  }
+
+  function editBoss(id) {
+    var p = FQ.projects.find(state, id);
+    FQ.fx.modal({
+      icon: p.face,
+      title: 'Edit project',
+      body: '<form class="settings"><label>Name<input name="name" maxlength="60" value="' + esc(p.name) + '"></label>' +
+        (p.defeatedAt ? '' : '<label>Total 🍅 it needs<input type="number" name="hp" min="' + FQ.projects.MIN_HP + '" max="' + FQ.projects.MAX_HP + '" value="' + p.hp + '"></label>') + '</form>',
+      noAutofocus: true,
+      actions: [
+        { label: 'Cancel', value: null, kind: 'ghost' },
+        { label: 'Save', value: true, kind: 'primary', handler: function (wrap) {
+          var f = wrap.querySelector('form');
+          bossResult(FQ.projects.edit(state, id, { name: f.elements.name.value, hp: f.elements.hp ? f.elements.hp.value : undefined }));
+          commit();
+        } }
+      ],
+      onOpen: function (wrap) { wrap.querySelector('form').addEventListener('submit', function (e) { e.preventDefault(); wrap.querySelector('.btn.primary').click(); }); }
+    });
+  }
+
+  function retireBoss(id) {
+    var p = FQ.projects.find(state, id);
+    FQ.fx.confirm('Retire this project?', '<b>' + esc(p.name) + '</b> leaves your list.' + (p.hits ? ' Its 🍅 stay in your insights.' : ''), 'Retire', 'danger').then(function (yes) {
+      if (!yes) return;
+      FQ.projects.retire(state, id);
+      commit();
+    });
+  }
+
+  // ==========================================================================
+  // Session notes
+  // ==========================================================================
+  function askNote(rec, task) {
+    // Not for sessions that ended while the app was closed.
+    if (!state.settings.askNote || Date.now() - rec.endedAt > NOTE_WITHIN) return;
+    noteFor = rec.endedAt;
+    $('note-label').textContent = '📝 ' + (task ? task.title + ': what' : 'What') + ' did you get done?';
+    $('note-bar').hidden = false;
+    $('note-input').value = '';
+    if (!FQ.fx.isModalOpen() && !state.urge && document.activeElement === document.body) $('note-input').focus();
+  }
+
+  function closeNote(save) {
+    if (save && FQ.tasks.addNote(state, noteFor, $('note-input').value)) {
+      FQ.fx.toast('📝 Noted.', 'good');
+      checkBadges();
+      commit();
+    }
+    noteFor = null;
+    $('note-bar').hidden = true;
+    $('note-input').blur();
+  }
+
+  // ==========================================================================
+  // Ride the wave
+  // ==========================================================================
+  function startUrge() {
+    if (state.urge) return;
+    FQ.urge.start(state, Date.now());
+    save();
+    FQ.urge.render(state, Date.now());
+  }
+
+  function endUrge() {
+    var r = FQ.urge.finish(state, today, Date.now());
+    FQ.urge.render(state, Date.now());
+    if (r) {
+      award(r.xp, 'Wave ridden');
+      FQ.fx.sound('done');
+      FQ.fx.toast('🏄 <b>You rode it out.</b> That’s ' + r.total + ' so far. Each one makes the next easier.', 'gold');
+      checkBadges();
+    }
+    commit();
   }
 
   function breakDone() {
@@ -98,18 +217,19 @@
     var now = FQ.dates.dayKey();
     if (state.profile.lastActiveDate === now) { today = now; return; }
     var first = !state.profile.lastActiveDate;
+    var newWeek = !first && FQ.dates.weekStart(state.profile.lastActiveDate, state.settings.weekStart) !== FQ.dates.weekStart(now, state.settings.weekStart);
     today = now;
-    FQ.store.prune(state, today);
+    if (FQ.store.canPrune()) FQ.store.prune(state, today);
     var events = FQ.game.checkStreak(state.profile, today);
     state.profile.lastActiveDate = today;
     FQ.store.ensureDay(state, today);
     var chest = FQ.game.dailyChest();
-    showCheckIn(first, chest, events);
+    showCheckIn(first, chest, events, { repeats: FQ.tasks.runRepeats(state, today), newWeek: newWeek });
     award(chest, 'Daily chest', true);
     save();
   }
 
-  function showCheckIn(first, chest, events) {
+  function showCheckIn(first, chest, events, extra) {
     var p = state.profile;
     var goal = state.settings.dailyGoal;
     var cap = state.settings.taskCap;
@@ -149,6 +269,8 @@
     }
     var carry = FQ.tasks.carryCandidates(state, today);
     if (carry) lines.push('🧳 ' + carry.tasks.length + ' open quest' + (carry.tasks.length > 1 ? 's' : '') + ' from ' + esc(FQ.dates.weekdayShort(carry.dayKey)) + ' waiting below.');
+    if (extra.repeats) lines.push('🔁 ' + extra.repeats + ' repeating quest' + (extra.repeats > 1 ? 's' : '') + ' added for today.');
+    if (extra.newWeek) lines.push('📝 Last week’s review is ready under Insights.');
     if (state.parking.length) lines.push('🅿️ ' + state.parking.length + ' parked thought' + (state.parking.length > 1 ? 's' : '') + ' to review.');
     lines.push('🎯 Today’s goal: <b>' + goal + ' 🍅</b>.');
 
@@ -289,7 +411,9 @@
   function addQuest(e) {
     e.preventDefault();
     var input = $('add-title');
-    var r = FQ.tasks.addTask(state, today, { title: input.value, estimate: addEstimate });
+    var later = e.submitter && e.submitter.id === 'add-later';
+    var wanted = { title: input.value, estimate: addEstimate, projectId: $('add-project').value };
+    var r = later ? FQ.tasks.addLater(state, wanted) : FQ.tasks.addTask(state, today, wanted);
     if (!r.ok) {
       FQ.fx.toast(r.error, 'warn');
       input.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-8px)' }, { transform: 'translateX(8px)' }, { transform: 'translateX(0)' }], { duration: 250 });
@@ -339,6 +463,9 @@
     renderToday();
     renderQuests();
     renderParking();
+    renderLater();
+    renderBosses();
+    if (view === 'insights') FQ.insights.render(archive, state, today);
     FQ.history.renderWeek(state, today);
     FQ.history.renderBadges(state);
     FQ.timerView.render(state, today, Date.now());
@@ -413,6 +540,21 @@
       : (goal - count) + ' 🍅 to your daily goal' + (FQ.game.streakStatus(state.profile, today) === 'atRisk' ? ' · 1 keeps your 🔥 alive' : '');
   }
 
+  // <option>s for every project still being fought, plus the current one.
+  function projectOptions(current) {
+    var list = FQ.projects.active(state);
+    var cur = FQ.projects.find(state, current);
+    if (cur && list.indexOf(cur) === -1) list = list.concat(cur);
+    return '<option value="">No project</option>' + list.map(function (p) {
+      return '<option value="' + p.id + '"' + (p.id === current ? ' selected' : '') + '>' + p.face + ' ' + esc(p.name) + '</option>';
+    }).join('');
+  }
+
+  function projectTag(id) {
+    var p = FQ.projects.find(state, id);
+    return p ? '<small class="ptag">' + p.face + ' ' + esc(p.name) + '</small>' : '';
+  }
+
   function questItem(task) {
     var t = state.timer;
     var active = t.taskId === task.id && t.mode === 'focus' && t.status !== 'idle';
@@ -433,9 +575,12 @@
       (task.done ? '' : '<button type="button" class="step" data-act="est-dec" title="One 🍅 fewer" aria-label="One pomodoro fewer"' + (task.estimate <= 1 ? ' disabled' : '') + '>−</button>') +
       '<span class="q-count' + (over ? ' over' : '') + '">' + task.pomos + ' / ' + task.estimate + ' 🍅' + (over ? ' · over' : '') + '</span>' +
       (task.done ? '' : '<button type="button" class="step add" data-act="est-inc" title="Plan one more 🍅" aria-label="Plan one more pomodoro"' + (task.estimate >= FQ.tasks.MAX_ESTIMATE ? ' disabled' : '') + '>+1 🍅</button>') +
-      '</span></div></div>' +
+      '</span>' +
+      (state.projects.length && !task.done ? '<select class="q-project" data-project="1" title="Project" aria-label="Project">' + projectOptions(task.projectId) + '</select>' : projectTag(task.projectId)) +
+      '</div></div>' +
       '<div class="q-actions">' +
       (task.done ? '' : '<button class="play" data-act="focus" title="' + (running ? 'Pause' : 'Focus on this quest') + '" aria-label="' + (running ? 'Pause' : 'Focus on this quest') + '">' + (running ? '❚❚' : '▶') + '</button>') +
+      (task.done || active ? '' : '<button class="icon-btn" data-act="later" title="Move to Later" aria-label="Move to Later">🕓</button>') +
       '<button class="icon-btn" data-act="drop" title="Drop quest" aria-label="Drop quest">✕</button></div></li>';
   }
 
@@ -469,6 +614,136 @@
     $('add-form').classList.toggle('full', full);
     $('add-title').placeholder = full ? 'All slots full. Finish or drop a quest first.' : 'What will you conquer today?  (A)';
     renderEstimatePicker();
+    var sel = $('add-project');
+    var chosen = sel.value;
+    sel.hidden = !FQ.projects.active(state).length;
+    sel.innerHTML = projectOptions(null);
+    if (FQ.projects.active(state).some(function (p) { return p.id === chosen; })) sel.value = chosen;
+  }
+
+  function dayNames(days) {
+    if (days.length === 7) return 'every day';
+    return days.map(function (d) { return FQ.dates.weekdayShort(FQ.dates.addDays('2026-01-04', d)); }).join(', '); // a Sunday
+  }
+
+  function renderLater() {
+    var due = FQ.tasks.dueRepeats(state, today);
+    var row = function (kind, x, sub, canAdd) {
+      return '<li data-id="' + x.id + '" data-kind="' + kind + '"><span class="txt">' + esc(x.title) + ' ' + projectTag(x.projectId) + '</span>' +
+        '<span class="age">' + sub + '</span>' +
+        (canAdd ? '<button class="icon-btn" data-later="today" title="Do it today" aria-label="Do it today">⬆</button>' : '') +
+        '<button class="icon-btn" data-later="remove" title="Delete" aria-label="Delete">✕</button></li>';
+    };
+    $('later-count').textContent = state.backlog.length + state.repeats.length;
+    $('later-list').innerHTML =
+      state.repeats.map(function (r) {
+        var isDue = due.indexOf(r) !== -1;
+        return row('repeat', r, '🔁 ' + dayNames(r.days) + (isDue ? ' · <b>due today</b>' : ''), isDue);
+      }).join('') +
+      state.backlog.map(function (x) { return row('later', x, x.estimate + ' 🍅', true); }).join('') ||
+      '<li class="park-empty" style="background:none;border:0">Nothing waiting. Ideas for another day go here.</li>';
+  }
+
+  function openRepeat() {
+    var order = [0, 1, 2, 3, 4, 5, 6].map(function (i) { return (state.settings.weekStart + i) % 7; });
+    FQ.fx.modal({
+      icon: '🔁',
+      title: 'New repeating quest',
+      body: '<form class="settings"><label>Quest<input name="title" maxlength="120" placeholder="Read one paper"></label>' +
+        '<label>🍅 each time<input type="number" name="estimate" min="1" max="' + FQ.tasks.MAX_ESTIMATE + '" value="1"></label>' +
+        (FQ.projects.active(state).length ? '<label>Project<select name="project">' + projectOptions(null) + '</select></label>' : '') +
+        '<fieldset><legend>On</legend>' + order.map(function (d) {
+          return '<label class="tog"><input type="checkbox" name="day" value="' + d + '">' + dayNames([d]) + '</label>';
+        }).join('') + '</fieldset></form>',
+      noAutofocus: true,
+      actions: [
+        { label: 'Cancel', value: null, kind: 'ghost' },
+        { label: 'Add', value: true, kind: 'primary', handler: function (wrap) {
+          var f = wrap.querySelector('form').elements;
+          var days = Array.prototype.filter.call(wrap.querySelectorAll('[name=day]'), function (b) { return b.checked; }).map(function (b) { return +b.value; });
+          var r = FQ.tasks.addRepeat(state, { title: f.title.value, estimate: f.estimate.value, projectId: f.project && f.project.value, days: days });
+          if (!r.ok) { FQ.fx.toast(r.error, 'warn'); return false; }
+          FQ.tasks.runRepeats(state, today);
+          FQ.fx.sound('pop');
+          commit();
+        } }
+      ],
+      onOpen: function (wrap) {
+        wrap.querySelector('form').addEventListener('submit', function (e) { e.preventDefault(); wrap.querySelector('.btn.primary').click(); });
+        wrap.querySelector('[name=title]').focus();
+      }
+    });
+  }
+
+  function renderBosses() {
+    var fighting = FQ.projects.active(state);
+    var beaten = state.projects.filter(function (p) { return p.defeatedAt && !p.retired; });
+    $('boss-list').innerHTML = fighting.map(function (p) {
+      var hp = FQ.projects.health(p);
+      return '<li class="boss" style="--c:' + esc(p.color) + '" data-id="' + p.id + '"><span class="face">' + p.face + '</span><div class="q-main">' +
+        '<div class="q-title">' + esc(p.name) + '</div><div class="hp"><i style="width:' + (100 * hp / p.hp) + '%"></i></div>' +
+        '<div class="sub"><b>' + hp + '</b> of ' + p.hp + ' HP left · ' + p.hits + ' 🍅 landed</div></div>' +
+        '<button class="icon-btn" data-boss="edit" title="Edit" aria-label="Edit project">✎</button>' +
+        '<button class="icon-btn" data-boss="retire" title="Retire" aria-label="Retire project">✕</button></li>';
+    }).join('') || '<li class="empty"><span class="big-emoji">🐉</span><b>No bosses yet.</b><br>Turn a paper or a course into one. Every 🍅 on its quests is a hit.</li>';
+    $('trophies').hidden = !beaten.length;
+    $('trophy-list').innerHTML = beaten.map(function (p) {
+      return '<div class="badge earned" title="' + p.hits + ' 🍅"><span class="ic">🏆</span><span class="nm">' + p.face + ' ' + esc(p.name) + '</span></div>';
+    }).join('');
+  }
+
+  // ==========================================================================
+  // Views and the weekly review
+  // ==========================================================================
+  function setView(next) {
+    view = next;
+    ['today', 'bosses', 'insights'].forEach(function (v) {
+      $('view-' + v).hidden = v !== view;
+      document.querySelector('[data-view="' + v + '"]').setAttribute('aria-pressed', v === view);
+    });
+    if (state.timer.view === 'max') timerAction('min');
+    scrollTo(0, 0);
+    if (view === 'insights') {
+      FQ.insights.render(archive, state, today);
+      refreshArchive();
+    }
+  }
+
+  function refreshArchive() {
+    return FQ.store.loadHistory().then(function (days) {
+      archive = days;
+      if (view === 'insights') FQ.insights.render(archive, state, today);
+    });
+  }
+
+  function openReview(start) {
+    var thisWeek = FQ.dates.weekStart(today, state.settings.weekStart);
+    var w = FQ.review.week(FQ.insights.merge(archive, state.days), state, start);
+    var text = FQ.review.markdown(w, state.settings.focusMin);
+    FQ.fx.modal({
+      title: '📝 Weekly review',
+      wide: true,
+      body: '<p class="data-note">Ready for Obsidian or your supervisor. Parked thoughts, streaks and waves are never included.</p>' +
+        '<div class="review-nav"><button class="btn small" data-week="-7">← Earlier</button><button class="btn small" data-week="7"' + (start >= thisWeek ? ' disabled' : '') + '>Later →</button></div>' +
+        '<pre class="review-text" tabindex="0">' + esc(text) + '</pre>',
+      noAutofocus: true,
+      actions: [
+        { label: 'Close', value: null, kind: 'ghost' },
+        { label: 'Copy', value: true, kind: '', handler: function () {
+          navigator.clipboard.writeText(text).then(function () { FQ.fx.toast('📋 Copied.', 'good'); }, function () { FQ.fx.toast('Could not copy. Use Download instead.', 'warn'); });
+          return false;
+        } },
+        { label: 'Download .md', value: true, kind: 'primary', handler: function () { download(text, 'text/markdown', 'week-' + start + '.md'); } }
+      ],
+      onOpen: function (wrap) {
+        wrap.addEventListener('click', function (e) {
+          var b = e.target.closest('[data-week]');
+          if (!b) return;
+          FQ.fx.closeModal(null);
+          openReview(FQ.dates.addDays(start, +b.dataset.week));
+        });
+      }
+    });
   }
 
   function renderEstimatePicker() {
@@ -494,6 +769,7 @@
     $('park-list').innerHTML = state.parking.length
       ? state.parking.map(function (p) {
         return '<li data-id="' + p.id + '"><span class="txt">' + esc(p.text) + '</span><span class="age">' + ago(p.createdAt) + '</span>' +
+          '<button class="icon-btn" data-park="later" title="Keep it for later" aria-label="Move to Later">🕓</button>' +
           '<button class="icon-btn" data-park="promote" title="Make it one of today’s quests" aria-label="Make it a quest">⬆</button>' +
           '<button class="icon-btn" data-park="remove" title="Discard" aria-label="Discard">✕</button></li>';
       }).join('')
@@ -515,7 +791,7 @@
   var NUMBERS = {
     focusMin: [1, 120], shortMin: [1, 60], longMin: [1, 90], longEvery: [2, 10], dailyGoal: [1, 30], taskCap: [1, 5]
   };
-  var TOGGLES = ['autoBreak', 'focusOpensMax', 'sound', 'notify', 'devSpeed'];
+  var TOGGLES = ['autoBreak', 'focusOpensMax', 'askNote', 'sound', 'notify', 'devSpeed'];
 
   function openSettings() {
     var s = state.settings;
@@ -530,9 +806,10 @@
       '<fieldset><legend>⏱ Timer (minutes)</legend>' + num('focusMin', 'Focus') + num('shortMin', 'Short break') + num('longMin', 'Long break') + num('longEvery', 'Long break every … 🍅') + '</fieldset>' +
       '<fieldset><legend>🎯 Daily</legend>' + num('dailyGoal', 'Daily goal (🍅)') + num('taskCap', 'Max open quests (1–5)') + '</fieldset>' +
       '<fieldset><legend>✨ Experience</legend>' + tog('autoBreak', 'Start breaks automatically') + tog('focusOpensMax', 'Go full-screen when focusing') +
-      tog('sound', 'Sounds') + tog('notify', 'Desktop notifications') + tog('devSpeed', 'Dev speed (1 min = 1 s)') +
-      '<label>Theme<select name="theme"><option value="dark">Dark</option><option value="light">Light</option></select></label></fieldset>' +
-      '<fieldset><legend>💾 Your data</legend><p class="data-note">Saved automatically to <code>~/.local/share/focus-quest/</code> (with daily backups) while the app runs through <code>start.sh</code>. Export is optional.</p><div class="data-row">' +
+      tog('askNote', 'Ask for a note after each 🍅') + tog('sound', 'Sounds') + tog('notify', 'Desktop notifications') + tog('devSpeed', 'Dev speed (1 min = 1 s)') +
+      '<label>Theme<select name="theme"><option value="dark">Dark</option><option value="light">Light</option></select></label>' +
+      '<label>Week starts on<select name="weekStart"><option value="6">Saturday</option><option value="0">Sunday</option><option value="1">Monday</option></select></label></fieldset>' +
+      '<fieldset><legend>💾 Your data</legend><p class="data-note">Saved automatically to <code>~/.local/share/focus-quest/</code> (with daily backups) while the app runs through <code>start.sh</code>. Every day is kept in <code>history.json</code> there. Export is optional.</p><div class="data-row">' +
       '<button type="button" class="btn" data-x="export">⬇ Export backup</button>' +
       '<button type="button" class="btn" data-x="import">⬆ Import backup</button>' +
       '<button type="button" class="btn ghost danger" data-x="reset">Reset everything</button></div></fieldset></form>';
@@ -549,6 +826,7 @@
       onOpen: function (wrap) {
         var form = wrap.querySelector('form');
         form.theme.value = s.theme;
+        form.weekStart.value = String(s.weekStart);
         form.addEventListener('submit', function (e) { e.preventDefault(); readSettings(form); FQ.fx.closeModal(true); });
         wrap.addEventListener('click', function (e) {
           var b = e.target.closest('[data-x]');
@@ -569,6 +847,7 @@
     });
     TOGGLES.forEach(function (k) { s[k] = form[k].checked; });
     s.theme = form.theme.value;
+    s.weekStart = +form.weekStart.value;
     FQ.timer.refreshIdle(state.timer, s);
     applySettings();
     commit();
@@ -577,15 +856,18 @@
   }
 
   function exportData() {
-    var blob = new Blob([FQ.store.exportJson(state)], { type: 'application/json' });
+    download(FQ.store.exportJson(state), 'application/json', 'focus-quest-backup-' + today + '.json');
+    FQ.fx.toast('💾 Backup downloaded.', 'good');
+  }
+
+  function download(text, type, name) {
     var a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = 'focus-quest-backup-' + today + '.json';
+    a.href = URL.createObjectURL(new Blob([text], { type: type }));
+    a.download = name;
     document.body.appendChild(a);
     a.click();
     a.remove();
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
-    FQ.fx.toast('💾 Backup downloaded.', 'good');
   }
 
   function importData(file) {
@@ -603,9 +885,13 @@
   }
 
   function resetAll() {
-    FQ.fx.confirm('Reset everything?', 'This deletes all quests, XP, streaks and badges. Export a backup first if you might want them back.', 'Delete everything', 'danger')
+    FQ.fx.confirm('Reset everything?', 'This deletes all quests, projects, history, XP, streaks and badges. Export a backup first if you might want them back.', 'Delete everything', 'danger')
       .then(function (yes) {
-        if (yes) loadState(FQ.store.defaultState());
+        if (!yes) return;
+        FQ.store.clearHistory().then(function () {
+          archive = {};
+          loadState(FQ.store.defaultState());
+        });
       });
   }
 
@@ -643,6 +929,12 @@
       switch (b.dataset.act) {
         case 'done': toggleDone(id, !f.task.done); break;
         case 'drop': dropQuest(id); break;
+        case 'later':
+          FQ.tasks.taskToLater(state, id);
+          moveTimerOff(id);
+          FQ.fx.toast('🕓 Moved to Later.');
+          commit();
+          break;
         case 'est':
           if (f.task.done) return;
           FQ.tasks.editTask(state, id, { estimate: +b.dataset.n });
@@ -658,6 +950,11 @@
           else startFocus(id);
           break;
       }
+    });
+    $('quest-list').addEventListener('change', function (e) {
+      if (!e.target.dataset.project) return;
+      bossResult(FQ.projects.assign(state, e.target.closest('.quest').dataset.id, e.target.value));
+      commit();
     });
     $('quest-list').addEventListener('dblclick', function (e) {
       var title = e.target.closest('.q-title');
@@ -684,6 +981,10 @@
       var li = e.target.closest('li[data-id]');
       if (!b || !li) return;
       if (b.dataset.park === 'remove') FQ.tasks.removeThought(state, li.dataset.id);
+      else if (b.dataset.park === 'later') {
+        FQ.tasks.addLater(state, { title: li.querySelector('.txt').textContent });
+        FQ.tasks.removeThought(state, li.dataset.id);
+      }
       else {
         var r = FQ.tasks.promoteThought(state, today, li.dataset.id);
         if (!r.ok) return FQ.fx.toast(r.error, 'warn');
@@ -691,6 +992,53 @@
       }
       commit();
     });
+
+    $('later-list').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-later]');
+      var li = e.target.closest('li[data-id]');
+      if (!b || !li) return;
+      var id = li.dataset.id, repeat = li.dataset.kind === 'repeat';
+      if (b.dataset.later === 'remove') (repeat ? FQ.tasks.removeRepeat : FQ.tasks.removeLater)(state, id);
+      else {
+        var r = (repeat ? FQ.tasks.repeatToToday : FQ.tasks.laterToToday)(state, today, id);
+        if (!r.ok) return FQ.fx.toast(r.error, 'warn');
+        FQ.fx.sound('pop');
+      }
+      commit();
+    });
+    $('btn-repeat').addEventListener('click', openRepeat);
+
+    $('nav').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-view]');
+      if (b) setView(b.dataset.view);
+    });
+    $('boss-form').addEventListener('submit', createBoss);
+    $('boss-list').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-boss]');
+      if (b) (b.dataset.boss === 'edit' ? editBoss : retireBoss)(b.closest('[data-id]').dataset.id);
+    });
+
+    $('in-search').addEventListener('input', function () { FQ.insights.resetList(); FQ.insights.renderList(archive, state); });
+    $('in-list').addEventListener('click', function (e) {
+      if (!e.target.closest('[data-more]')) return;
+      FQ.insights.showMore();
+      FQ.insights.renderList(archive, state);
+    });
+    $('btn-review').addEventListener('click', function () {
+      // Early in the week the finished week is the interesting one.
+      var start = FQ.dates.weekStart(today, state.settings.weekStart);
+      openReview(FQ.dates.diffDays(start, today) < 2 ? FQ.dates.addDays(start, -7) : start);
+    });
+    FQ.insights.bindTips();
+
+    $('note-bar').addEventListener('submit', function (e) { e.preventDefault(); closeNote(true); });
+    $('note-skip').addEventListener('click', function () { closeNote(false); });
+    $('note-input').addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') { e.stopPropagation(); closeNote(false); }
+    });
+
+    $('btn-urge').addEventListener('click', startUrge);
+    $('urge').addEventListener('click', function (e) { if (e.target.closest('[data-u]')) endUrge(); });
 
     $('btn-settings').addEventListener('click', openSettings);
     $('import-file').addEventListener('change', function (e) {
@@ -706,11 +1054,12 @@
       var typing = e.target.closest && e.target.closest('input, textarea, select, [contenteditable="true"]');
       if (e.key === 'Escape') {
         if (FQ.fx.isModalOpen()) return FQ.fx.closeModal(null);
+        if (state.urge) return endUrge();
         if (typing) return e.target.blur();
         if (state.timer.view === 'max') timerAction('min');
         return;
       }
-      if (typing || FQ.fx.isModalOpen()) return;
+      if (typing || FQ.fx.isModalOpen() || state.urge) return;
       switch (e.key.toLowerCase()) {
         case ' ':
           e.preventDefault();
@@ -720,13 +1069,19 @@
         case 'f': timerAction(state.timer.view === 'max' ? 'min' : 'max'); break;
         case 'n':
           e.preventDefault();
+          if (state.timer.view !== 'max' && view !== 'today') setView('today');
           (state.timer.view === 'max' ? document.querySelector('.focus-park input') : $('park-input')).focus();
           break;
         case 'a':
           e.preventDefault();
           if (state.timer.view === 'max') timerAction('min');
+          if (view !== 'today') setView('today');
           $('add-title').focus();
           break;
+        case 'u': startUrge(); break;
+        case '1': setView('today'); break;
+        case '2': setView('bosses'); break;
+        case '3': setView('insights'); break;
         case ',': openSettings(); break;
       }
     });
@@ -744,6 +1099,9 @@
     if (FQ.dates.dayKey(now) !== today) { dailyCheck(); commit(); }
     var finished = FQ.timer.advance(state.timer, state.settings, now);
     if (finished.length) { handleFinished(finished); commit(); }
+    if (state.urge && now >= state.urge.endsAt) endUrge();
+    if (noteFor && now - noteFor > NOTE_WITHIN && document.activeElement !== $('note-input')) closeNote(false);
+    FQ.urge.render(state, now);
     FQ.timerView.render(state, today, now);
   }
 
@@ -771,11 +1129,12 @@
     if (finished.length) handleFinished(finished);
     dailyCheck();
     commit();
+    refreshArchive();
     setInterval(tick, 500);
     setInterval(FQ.store.retryIfOffline, 15000);
     renderSync(FQ.store.syncStatus());
     if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
-      navigator.serviceWorker.register('sw.js').catch(function () { /* offline cache is optional */ });
+      navigator.serviceWorker.register('sw.js').then(function (r) { return r.update(); }).catch(function () { /* offline cache is optional */ });
     }
   }
 

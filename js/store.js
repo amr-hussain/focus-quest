@@ -1,13 +1,14 @@
 // Persistent state: one versioned JSON blob, saved to disk through the local
 // server (server/main.py) and mirrored in localStorage so the app still works
 // when the server is not running.
-// Task detail is kept for 7 days; dailyTotals (date -> 🍅 count) is kept forever
-// because streaks, levels and badges depend on it.
+// This state holds the last 7 days in detail. The server copies every day into
+// history.json, so older days are only dropped here once they are safe there.
+// dailyTotals (date -> 🍅 count) is kept forever, streaks and badges need it.
 (function (FQ) {
   'use strict';
 
   var KEY = 'focusQuest.v1';
-  var VERSION = 1;
+  var VERSION = 2;
   var KEEP_DAYS = 7;
 
   function defaultSettings() {
@@ -22,6 +23,8 @@
       focusOpensMax: true,
       sound: true,
       notify: true,
+      askNote: true,
+      weekStart: 6,
       theme: 'dark',
       devSpeed: false
     };
@@ -40,11 +43,18 @@
         lastActiveDate: null,
         badges: [],
         bestCombo: 0,
-        parkedTotal: 0
+        parkedTotal: 0,
+        bossesBeaten: 0,
+        notesTotal: 0,
+        urgesRidden: 0
       },
       days: {},
       dailyTotals: {},
       parking: [],
+      projects: [],
+      backlog: [],
+      repeats: [],
+      urge: null,
       timer: null,
       ui: { pill: null }
     };
@@ -61,6 +71,10 @@
       days: raw.days && typeof raw.days === 'object' ? raw.days : {},
       dailyTotals: raw.dailyTotals && typeof raw.dailyTotals === 'object' ? raw.dailyTotals : {},
       parking: Array.isArray(raw.parking) ? raw.parking : [],
+      projects: Array.isArray(raw.projects) ? raw.projects : [],
+      backlog: Array.isArray(raw.backlog) ? raw.backlog : [],
+      repeats: Array.isArray(raw.repeats) ? raw.repeats : [],
+      urge: raw.urge || null,
       timer: raw.timer || null,
       ui: Object.assign(base.ui, raw.ui || {}),
       savedAt: raw.savedAt || 0
@@ -97,16 +111,30 @@
   }
 
   // ---- Browser copy ----------------------------------------------------------
-  function readLocal() {
+  function readLocalRaw() {
     var ls = storage();
     if (!ls) return null;
     try {
       var text = ls.getItem(KEY);
-      return text ? migrate(JSON.parse(text)) : null;
+      return text ? JSON.parse(text) : null;
     } catch (e) {
       console.warn('Focus Quest: could not read saved data', e);
       return null;
     }
+  }
+
+  function readLocal() {
+    var raw = readLocalRaw();
+    return raw ? migrate(raw) : null;
+  }
+
+  // Which copy to trust: a newer app version first, then the latest save. An old
+  // window left open after an upgrade saves later, but knows less.
+  function serverWins(serverRaw, localRaw) {
+    if (!serverRaw) return false;
+    if (!localRaw) return true;
+    var sv = serverRaw.version || 0, lv = localRaw.version || 0;
+    return sv !== lv ? sv > lv : (serverRaw.savedAt || 0) >= (localRaw.savedAt || 0);
   }
 
   function load() {
@@ -162,10 +190,13 @@
       })
       .then(function (remote) {
         setStatus('saved');
-        var server = remote ? migrate(remote) : null;
-        if (server && (!local || server.savedAt >= local.savedAt)) return server;
+        if (serverWins(remote, readLocalRaw())) return migrate(remote);
         var chosen = local || defaultState();
-        if (local) push(chosen);
+        if (local) {
+          sync.latest = chosen;
+          sync.dirty = true;
+          push(chosen);
+        }
         return chosen;
       })
       .catch(function () {
@@ -204,6 +235,23 @@
     if (sync.dirty && sync.latest && sync.status === 'offline') push(sync.latest);
   }
 
+  // Old days may leave the state only when the server has everything.
+  function canPrune() { return sync.status === 'saved' && !sync.dirty; }
+
+  // Every recorded day, from the server. Resolves to {} when it can't be reached.
+  function loadHistory() {
+    if (!serverReachable()) return Promise.resolve({});
+    return fetch('api/history', { cache: 'no-store' })
+      .then(function (res) { return res.ok ? res.json() : { days: {} }; })
+      .then(function (h) { return h.days || {}; })
+      .catch(function () { return {}; });
+  }
+
+  function clearHistory() {
+    if (!serverReachable()) return Promise.resolve();
+    return fetch('api/history', { method: 'DELETE' }).catch(function () { /* offline: nothing to clear */ });
+  }
+
   function onStatus(fn) { sync.listeners.push(fn); }
   function syncStatus() { return sync.status; }
 
@@ -229,6 +277,10 @@
     migrate: migrate,
     ensureDay: ensureDay,
     prune: prune,
+    canPrune: canPrune,
+    serverWins: serverWins,
+    loadHistory: loadHistory,
+    clearHistory: clearHistory,
     load: load,
     loadAsync: loadAsync,
     save: save,

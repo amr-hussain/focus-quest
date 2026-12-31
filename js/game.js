@@ -8,6 +8,8 @@
     quest: 25,
     goal: 15
   };
+  var URGE_XP = 20;
+  var URGE_XP_PER_DAY = 3;   // rides beyond this still count, but earn no XP
   var MAX_FREEZES = 2;
   var FREEZE_EVERY = 7;
 
@@ -23,6 +25,9 @@
   function pomodoroXp(combo) {
     return Math.round(XP.pomodoro * comboMultiplier(combo));
   }
+
+  // Beating a project boss pays by its size.
+  function bossXp(hp) { return 25 + 5 * Math.min(hp, 35); }
 
   // ---- Levels --------------------------------------------------------------
   var TITLES = [
@@ -125,7 +130,12 @@
     { id: 'century', icon: '💯', name: 'Century', desc: '100 pomodoros in total', test: function (c) { return c.totalPomos >= 100; } },
     { id: 'harvest', icon: '🏆', name: 'Grand Harvest', desc: '500 pomodoros in total', test: function (c) { return c.totalPomos >= 500; } },
     { id: 'rising_star', icon: '⭐', name: 'Rising Star', desc: 'Reach level 5', test: function (c) { return c.level >= 5; } },
-    { id: 'legendary', icon: '🌟', name: 'Legendary Focus', desc: 'Reach level 10', test: function (c) { return c.level >= 10; } }
+    { id: 'legendary', icon: '🌟', name: 'Legendary Focus', desc: 'Reach level 10', test: function (c) { return c.level >= 10; } },
+    { id: 'boss_slayer', icon: '⚔️', name: 'Boss Slayer', desc: 'Beat your first project boss', test: function (c) { return c.bosses >= 1; } },
+    { id: 'dragon_lord', icon: '🐲', name: 'Dragon Lord', desc: 'Beat 5 project bosses', test: function (c) { return c.bosses >= 5; } },
+    { id: 'storyteller', icon: '📝', name: 'Storyteller', desc: 'Write 25 session notes', test: function (c) { return c.notes >= 25; } },
+    { id: 'wave_rider', icon: '🏄', name: 'Wave Rider', desc: 'Ride out your first wave', test: function (c) { return c.waves >= 1; } },
+    { id: 'tide_master', icon: '🌙', name: 'Tide Master', desc: 'Ride out 25 waves', test: function (c) { return c.waves >= 25; } }
   ];
 
   // Adds newly earned badge ids to profile.badges and returns those badges.
@@ -146,9 +156,12 @@
 
   FQ.game = {
     XP: XP,
+    URGE_XP: URGE_XP,
+    URGE_XP_PER_DAY: URGE_XP_PER_DAY,
     MAX_FREEZES: MAX_FREEZES,
     comboMultiplier: comboMultiplier,
     pomodoroXp: pomodoroXp,
+    bossXp: bossXp,
     xpToNext: xpToNext,
     levelInfo: levelInfo,
     checkStreak: checkStreak,

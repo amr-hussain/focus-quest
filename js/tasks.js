@@ -1,4 +1,5 @@
-// Today's quests, carry-over and the thought parking lot. Pure state operations.
+// Today's quests, carry-over, the Later list, repeating quests and the thought
+// parking lot. Pure state operations.
 (function (FQ) {
   'use strict';
 
@@ -49,6 +50,8 @@
       dropped: false,
       createdAt: Date.now()
     };
+    if (input.projectId) task.projectId = input.projectId;
+    if (input.repeatId) task.repeatId = input.repeatId;
     day.tasks.push(task);
     return { ok: true, task: task };
   }
@@ -129,10 +132,87 @@
     c.tasks.forEach(function (t) {
       t.carried = true;
       if (!bring) return;
-      var r = addTask(state, today, { title: t.title, color: t.color, estimate: Math.max(1, t.estimate - t.pomos) });
+      var r = addTask(state, today, { title: t.title, color: t.color, estimate: Math.max(1, t.estimate - t.pomos), projectId: t.projectId });
       if (r.ok) moved++;
     });
     return moved;
+  }
+
+  // ---- Later list ----------------------------------------------------------
+  function addLater(state, input) {
+    var title = String(input.title || '').trim();
+    if (!title) return { ok: false, error: 'Give your quest a name first.' };
+    var item = { id: uid(), title: title.slice(0, 120), estimate: clampEstimate(input.estimate), createdAt: Date.now() };
+    if (input.projectId) item.projectId = input.projectId;
+    state.backlog.push(item);
+    return { ok: true, item: item };
+  }
+
+  function removeLater(state, id) {
+    state.backlog = state.backlog.filter(function (x) { return x.id !== id; });
+  }
+
+  function laterToToday(state, today, id) {
+    var item = state.backlog.find(function (x) { return x.id === id; });
+    if (!item) return { ok: false, error: 'That quest is gone.' };
+    var r = addTask(state, today, item);
+    if (r.ok) removeLater(state, id);
+    return r;
+  }
+
+  // Move an open quest out of today, keeping what is left of its estimate.
+  function taskToLater(state, id) {
+    var f = findTask(state, id);
+    if (!f || f.task.done || f.task.dropped) return false;
+    addLater(state, { title: f.task.title, estimate: f.task.estimate - f.task.pomos, projectId: f.task.projectId });
+    return dropTask(state, id);
+  }
+
+  // ---- Repeating quests ----------------------------------------------------
+  // days: weekday numbers, 0 = Sunday. lastAdded: the day it last became a quest.
+  function addRepeat(state, input) {
+    var title = String(input.title || '').trim();
+    var days = (input.days || []).filter(function (d) { return d >= 0 && d <= 6; });
+    if (!title) return { ok: false, error: 'Give your quest a name first.' };
+    if (!days.length) return { ok: false, error: 'Pick at least one day.' };
+    var rep = { id: uid(), title: title.slice(0, 120), estimate: clampEstimate(input.estimate), days: days, lastAdded: null };
+    if (input.projectId) rep.projectId = input.projectId;
+    state.repeats.push(rep);
+    return { ok: true, repeat: rep };
+  }
+
+  function removeRepeat(state, id) {
+    state.repeats = state.repeats.filter(function (r) { return r.id !== id; });
+  }
+
+  function dueRepeats(state, today) {
+    var weekday = FQ.dates.parseKey(today).getDay();
+    return state.repeats.filter(function (r) { return r.lastAdded !== today && r.days.indexOf(weekday) !== -1; });
+  }
+
+  function repeatToToday(state, today, id) {
+    var rep = state.repeats.find(function (r) { return r.id === id; });
+    if (!rep) return { ok: false, error: 'That quest is gone.' };
+    var r = addTask(state, today, { title: rep.title, estimate: rep.estimate, projectId: rep.projectId, repeatId: rep.id });
+    if (r.ok) rep.lastAdded = today;
+    return r;
+  }
+
+  // Adds today's repeating quests while there are free slots. The rest stay due.
+  function runRepeats(state, today) {
+    return dueRepeats(state, today).filter(function (r) { return repeatToToday(state, today, r.id).ok; }).length;
+  }
+
+  // ---- Session notes -------------------------------------------------------
+  // One line about the pomodoro that ended at `end`.
+  function addNote(state, end, text) {
+    text = String(text || '').trim();
+    var day = state.days[FQ.dates.dayKey(end)];
+    var pomo = day && day.pomodoros.find(function (p) { return p.end === end; });
+    if (!text || !pomo) return false;
+    if (!pomo.note) state.profile.notesTotal = (state.profile.notesTotal || 0) + 1;
+    pomo.note = text.slice(0, 200);
+    return true;
   }
 
   // ---- Parking lot ---------------------------------------------------------
@@ -159,6 +239,7 @@
 
   FQ.tasks = {
     COLORS: COLORS,
+    uid: uid,
     MAX_ESTIMATE: MAX_ESTIMATE,
     PICKER_MAX: PICKER_MAX,
     liveTasks: liveTasks,
@@ -172,6 +253,16 @@
     creditPomodoro: creditPomodoro,
     carryCandidates: carryCandidates,
     carryOver: carryOver,
+    addLater: addLater,
+    removeLater: removeLater,
+    laterToToday: laterToToday,
+    taskToLater: taskToLater,
+    addRepeat: addRepeat,
+    removeRepeat: removeRepeat,
+    dueRepeats: dueRepeats,
+    repeatToToday: repeatToToday,
+    runRepeats: runRepeats,
+    addNote: addNote,
     parkThought: parkThought,
     removeThought: removeThought,
     promoteThought: promoteThought
