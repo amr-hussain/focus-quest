@@ -1,0 +1,32 @@
+# Uploads a published GitHub release to PyPI. Started by hand, because a version
+# on PyPI can never be replaced: Actions > PyPI > Run workflow.
+# PyPI trusts this workflow directly (trusted publishing), so there is no token.
+name: PyPI
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Released version to upload, like 2.1.0
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: pypi
+      url: https://pypi.org/project/focus-quest/
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Download the files of the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: gh release download "v${VERSION#v}" --repo "$GITHUB_REPOSITORY" --dir dist --pattern "focus_quest-*"
+      - uses: pypa/gh-action-pypi-publish@release/v1

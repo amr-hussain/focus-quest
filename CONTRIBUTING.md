@@ -88,3 +88,5 @@ template. CI runs the tests on Linux, macOS, and Windows.
 2. Merge to `main`, then tag it: `git tag v2.1.0 && git push origin v2.1.0`.
 
 The tag runs CI again and publishes a GitHub release with the package attached.
+To put that release on PyPI, open **Actions → PyPI → Run workflow** and enter the
+version. A version on PyPI can never be replaced, only followed by a new one.

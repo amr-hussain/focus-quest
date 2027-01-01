@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="icons/icon-192.png" width="96" alt="">
+<img src="https://raw.githubusercontent.com/amr-hussain/focus-quest/main/icons/icon-192.png" width="96" alt="">
 
 # Focus Quest
 
@@ -8,13 +8,13 @@
 A colorful daily-focus game that runs entirely on your machine.
 
 [![CI](https://github.com/amr-hussain/focus-quest/actions/workflows/ci.yml/badge.svg)](https://github.com/amr-hussain/focus-quest/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-4ade80)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/license-MIT-4ade80)](https://github.com/amr-hussain/focus-quest/blob/main/LICENSE)
 ![Linux, macOS, Windows](https://img.shields.io/badge/runs%20on-Linux%20%7C%20macOS%20%7C%20Windows-38bdf8)
 ![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-a78bfa)
 
-**[Try the live demo](https://amr-hussain.github.io/focus-quest/)** · [Install](#install) · [How a day works](#how-a-day-works) · [Your data](#your-data) · [Contributing](CONTRIBUTING.md)
+**[Try the live demo](https://amr-hussain.github.io/focus-quest/)** · [Install](#install) · [How a day works](#how-a-day-works) · [Your data](#your-data) · [Contributing](https://github.com/amr-hussain/focus-quest/blob/main/CONTRIBUTING.md)
 
-<img src="docs/images/today.webp" width="860" alt="The Today view: three quests with their pomodoro estimates, today's progress, and a 12-day streak">
+<img src="https://raw.githubusercontent.com/amr-hussain/focus-quest/main/docs/images/today.webp" width="860" alt="The Today view: three quests with their pomodoro estimates, today's progress, and a 12-day streak">
 
 </div>
 
@@ -30,7 +30,7 @@ sessions, shown as 🍅), and rewards the work you actually do.
 
 | Focus | Bosses | Insights |
 |---|---|---|
-| <img src="docs/images/focus.webp" alt="Full-screen focus timer"> | <img src="docs/images/bosses.webp" alt="Projects shown as bosses with health bars"> | <img src="docs/images/insights.webp" alt="A year heatmap and focus statistics"> |
+| <img src="https://raw.githubusercontent.com/amr-hussain/focus-quest/main/docs/images/focus.webp" alt="Full-screen focus timer"> | <img src="https://raw.githubusercontent.com/amr-hussain/focus-quest/main/docs/images/bosses.webp" alt="Projects shown as bosses with health bars"> | <img src="https://raw.githubusercontent.com/amr-hussain/focus-quest/main/docs/images/insights.webp" alt="A year heatmap and focus statistics"> |
 
 ## Install
 
@@ -158,14 +158,14 @@ last 14 are kept):
   example to move to another computer. Copy the whole folder to keep your full history.
 
 The server only listens on your own machine and refuses requests from other
-websites. See [SECURITY.md](SECURITY.md).
+websites. See [SECURITY.md](https://github.com/amr-hussain/focus-quest/blob/main/SECURITY.md).
 
 ## Contributing
 
-Bug reports, ideas, and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md)
-covers the setup, tests, and code layout, and [CHANGELOG.md](CHANGELOG.md) lists
+Bug reports, ideas, and pull requests are welcome. [CONTRIBUTING.md](https://github.com/amr-hussain/focus-quest/blob/main/CONTRIBUTING.md)
+covers the setup, tests, and code layout, and [CHANGELOG.md](https://github.com/amr-hussain/focus-quest/blob/main/CHANGELOG.md) lists
 what changed in each version.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](https://github.com/amr-hussain/focus-quest/blob/main/LICENSE)
