@@ -8,6 +8,7 @@
 A colorful daily-focus game that runs entirely on your machine.
 
 [![CI](https://github.com/amr-hussain/focus-quest/actions/workflows/ci.yml/badge.svg)](https://github.com/amr-hussain/focus-quest/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/focus-quest?color=ffb347)](https://pypi.org/project/focus-quest/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-4ade80)](https://github.com/amr-hussain/focus-quest/blob/main/LICENSE)
 ![Linux, macOS, Windows](https://img.shields.io/badge/runs%20on-Linux%20%7C%20macOS%20%7C%20Windows-38bdf8)
 ![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-a78bfa)
@@ -43,15 +44,15 @@ default browser.
 
 ### With uv or pipx (Linux, macOS, Windows)
 
-Uses [uv](https://docs.astral.sh/uv/getting-started/installation/) and Git:
+With [uv](https://docs.astral.sh/uv/getting-started/installation/):
 
 ```bash
-uv tool install git+https://github.com/amr-hussain/focus-quest
+uv tool install focus-quest
 focus-quest            # start the app
 focus-quest install    # optional: add an app icon
 ```
 
-With pipx, use `pipx install git+https://github.com/amr-hussain/focus-quest` instead.
+With pipx, use `pipx install focus-quest` instead.
 
 ### From source
 
