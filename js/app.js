@@ -809,7 +809,7 @@
       tog('askNote', 'Ask for a note after each 🍅') + tog('sound', 'Sounds') + tog('notify', 'Desktop notifications') + tog('devSpeed', 'Dev speed (1 min = 1 s)') +
       '<label>Theme<select name="theme"><option value="dark">Dark</option><option value="light">Light</option></select></label>' +
       '<label>Week starts on<select name="weekStart"><option value="6">Saturday</option><option value="0">Sunday</option><option value="1">Monday</option></select></label></fieldset>' +
-      '<fieldset><legend>💾 Your data</legend><p class="data-note">Saved automatically to <code>~/.local/share/focus-quest/</code> (with daily backups) while the app runs through <code>start.sh</code>. Every day is kept in <code>history.json</code> there. Export is optional.</p><div class="data-row">' +
+      '<fieldset><legend>💾 Your data</legend><p class="data-note">Saved automatically to your disk (with daily backups) while the local server runs. <code>focus-quest status</code> or <code>./start.sh status</code> shows the folder. Every day is kept in <code>history.json</code> there. Export is optional.</p><div class="data-row">' +
       '<button type="button" class="btn" data-x="export">⬇ Export backup</button>' +
       '<button type="button" class="btn" data-x="import">⬆ Import backup</button>' +
       '<button type="button" class="btn ghost danger" data-x="reset">Reset everything</button></div></fieldset></form>';

@@ -1,26 +1,37 @@
 """Focus Quest local server.
 
 Serves the app and keeps its state in a JSON file on disk, so progress
-survives clearing the browser. Run through start.sh (binds to 127.0.0.1 only).
+survives clearing the browser. Run through launcher.py (binds to 127.0.0.1 only).
 
-Data lives in $FQ_DATA_DIR, default ~/.local/share/focus-quest:
+Data lives in $FQ_DATA_DIR, or the default folder from paths.py:
     state.json              the current state (written atomically)
     history.json            every day ever recorded, with its quests and notes
     backups/YYYY-MM-DD.json one copy per day, last 14 kept
 """
 import json
+import mimetypes
 import os
 import re
 import shutil
 from datetime import date, datetime
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+
+from . import __version__, paths
 
 ROOT = Path(__file__).resolve().parent.parent
 KEEP_BACKUPS = 14
+LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
+
+# Windows reads these from the registry, where other programs sometimes change them.
+# A service worker with the wrong type is refused by the browser.
+mimetypes.add_type("text/javascript", ".js")
+mimetypes.add_type("text/css", ".css")
+mimetypes.add_type("image/svg+xml", ".svg")
 
 app = FastAPI(title="Focus Quest", docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -33,8 +44,31 @@ async def always_check_for_updates(request: Request, call_next):
     return response
 
 
+def host_name(netloc: str):
+    try:
+        return urlsplit("//" + netloc).hostname
+    except ValueError:
+        return None
+
+
+@app.middleware("http")
+async def only_this_app(request: Request, call_next):
+    """Any website can send requests to 127.0.0.1, so refuse those that aren't ours.
+
+    The Host check stops a foreign domain that points at this machine (DNS
+    rebinding); the Origin check stops other sites from overwriting the save.
+    """
+    host = request.headers.get("host", "")
+    origin = request.headers.get("origin")
+    if host_name(host) not in LOCAL_HOSTS:
+        return JSONResponse({"detail": "Unknown host"}, 403)
+    if origin is not None and request.method not in ("GET", "HEAD") and urlsplit(origin).netloc != host:
+        return JSONResponse({"detail": "Requests from other sites are not allowed"}, 403)
+    return await call_next(request)
+
+
 def data_dir() -> Path:
-    d = Path(os.environ.get("FQ_DATA_DIR") or Path.home() / ".local" / "share" / "focus-quest")
+    d = paths.data_dir()
     d.mkdir(parents=True, exist_ok=True)
     return d
 
@@ -125,7 +159,7 @@ def saved_version(state_file: Path):
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "app": "focus-quest"}
+    return {"ok": True, "app": "focus-quest", "version": __version__, "pid": os.getpid()}
 
 
 @app.get("/api/state")
@@ -136,7 +170,7 @@ def get_state():
     try:
         return json.loads(f.read_text(encoding="utf-8"))
     except json.JSONDecodeError:
-        raise HTTPException(500, "state.json is unreadable; restore one from the backups folder")
+        raise HTTPException(500, "state.json is unreadable; restore one from the backups folder") from None
 
 
 # POST as well as PUT, because navigator.sendBeacon (used when the window closes) can only POST.
@@ -145,7 +179,7 @@ async def put_state(request: Request):
     try:
         body = await request.json()
     except ValueError:
-        raise HTTPException(422, "Body must be JSON")
+        raise HTTPException(422, "Body must be JSON") from None
     version = body.get("version") if isinstance(body, dict) else None
     if isinstance(version, bool) or not isinstance(version, (int, float)):
         raise HTTPException(422, "Not a Focus Quest state")

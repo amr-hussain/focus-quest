@@ -12,9 +12,10 @@ os.environ["FQ_DATA_DIR"] = tempfile.mkdtemp(prefix="fq-test-")
 warnings.filterwarnings("ignore", message="Using `httpx`")
 from fastapi.testclient import TestClient  # noqa: E402
 
+from server import __version__  # noqa: E402
 from server.main import KEEP_BACKUPS, app, data_dir  # noqa: E402
 
-client = TestClient(app)
+client = TestClient(app, base_url="http://127.0.0.1:8080")
 passed = failed = 0
 
 
@@ -30,7 +31,8 @@ def test(name, fn):
 
 
 def health():
-    assert client.get("/api/health").json() == {"ok": True, "app": "focus-quest"}
+    report = client.get("/api/health").json()
+    assert report == {"ok": True, "app": "focus-quest", "version": __version__, "pid": os.getpid()}
 
 
 def empty_then_roundtrip():
@@ -80,12 +82,37 @@ def serves_app_only():
     assert client.get("/start.sh").status_code == 404
 
 
+def refuses_other_sites():
+    before = client.get("/api/state").json()
+    evil = {"version": 99, "days": {}}
+    for origin in ("https://evil.example", "http://127.0.0.1:9999", "null"):
+        assert client.post("/api/state", json=evil, headers={"origin": origin}).status_code == 403, origin
+        assert client.delete("/api/history", headers={"origin": origin}).status_code == 403, origin
+    for host in ("evil.example", "127.0.0.1.evil.example", "evil.example:8080", ""):
+        assert client.get("/api/state", headers={"host": host}).status_code == 403, host
+    assert client.get("/api/state").json() == before
+
+
+def accepts_its_own_window():
+    for host in ("127.0.0.1:8080", "localhost:8080", "[::1]:8080"):
+        headers = {"host": host, "origin": f"http://{host}"}
+        assert client.put("/api/state", json={"version": 1}, headers=headers).status_code == 200, host
+
+
+def scripts_have_a_script_type():
+    for file in ("/sw.js", "/js/app.js"):
+        assert client.get(file).headers["content-type"].startswith("text/javascript"), file
+
+
 test("health endpoint", health)
 test("empty state is null; PUT/POST round-trip", empty_then_roundtrip)
 test("invalid bodies get 422 and change nothing", rejects_junk)
 test("writes are atomic (no temp file left)", atomic_write)
 test("one backup per day, last 14 kept", one_backup_per_day)
 test("serves the app files and nothing else", serves_app_only)
+test("other websites can't read or change anything", refuses_other_sites)
+test("the app's own window is accepted", accepts_its_own_window)
+test("scripts are served as JavaScript on every platform", scripts_have_a_script_type)
 
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

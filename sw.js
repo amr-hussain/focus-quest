@@ -1,5 +1,5 @@
 // Offline support: network first (so edits show up right away), cache as fallback.
-// Once installed, the app keeps working even when start.sh's server is not running
+// Once installed, the app keeps working even when the local server is not running
 // (saves then stay in the browser until the server is back).
 var CACHE = 'focus-quest-v3';
 var SHELL = [

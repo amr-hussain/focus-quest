@@ -1,0 +1,57 @@
+[build-system]
+requires = ["hatchling>=1.24"]
+build-backend = "hatchling.build"
+
+[project]
+name = "focus-quest"
+description = "A gamified daily-focus app: three quests a day, one pomodoro at a time. Runs entirely on your machine."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+dynamic = ["version"]
+dependencies = ["fastapi>=0.110,<1", "uvicorn>=0.29,<1"]
+keywords = ["pomodoro", "productivity", "focus", "gamification", "local-first"]
+classifiers = [
+  "Environment :: Web Environment",
+  "Framework :: FastAPI",
+  "Operating System :: MacOS",
+  "Operating System :: Microsoft :: Windows",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3",
+]
+
+[project.urls]
+Homepage = "https://github.com/amr-hussain/focus-quest"
+Issues = "https://github.com/amr-hussain/focus-quest/issues"
+Changelog = "https://github.com/amr-hussain/focus-quest/blob/main/CHANGELOG.md"
+
+[project.scripts]
+focus-quest = "focus_quest.server.launcher:main"
+
+[tool.hatch.version]
+path = "server/__init__.py"
+
+# The app is served straight from the repository root, so the package maps
+# those files into focus_quest/ instead of keeping a second copy.
+[tool.hatch.build.targets.wheel]
+bypass-selection = true
+
+[tool.hatch.build.targets.wheel.force-include]
+"server" = "focus_quest/server"
+"css" = "focus_quest/css"
+"js" = "focus_quest/js"
+"icons" = "focus_quest/icons"
+"index.html" = "focus_quest/index.html"
+"manifest.json" = "focus_quest/manifest.json"
+"sw.js" = "focus_quest/sw.js"
+
+[tool.ruff]
+line-length = 130
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["E501"]
